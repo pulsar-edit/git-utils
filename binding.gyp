@@ -7,6 +7,9 @@
       ],
       'defines': [
         'NAPI_DISABLE_CPP_EXCEPTIONS',
+        # Hide libgit2's deprecated API. Several deprecated names (e.g.
+        # GIT_OID_HEXSZ, git_oid_fromstr) assume SHA-1 object IDs.
+        'GIT_DEPRECATE_HARD',
       ],
       'include_dirs': [
         "<!(node -p \"require('node-addon-api').include_dir\")",

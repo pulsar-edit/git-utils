@@ -101,8 +101,11 @@ void HeadWorker::Execute() {
   if (git_repository_head_detached(repository) == 1) {
     const git_oid *oid = git_reference_target(head);
     if (oid) {
-      result.resize(GIT_OID_HEXSZ);
-      git_oid_tostr(&result[0], GIT_OID_HEXSZ + 1, oid);
+      // Sized for the longest ID (SHA-256); git_oid_tostr writes only as many
+      // hex digits as this object's type has.
+      char hex[GIT_OID_MAX_HEXSIZE + 1];
+      git_oid_tostr(hex, sizeof(hex), oid);
+      result = hex;
     }
   } else {
     result = git_reference_name(head);
@@ -325,7 +328,7 @@ void StatusWorker::Execute() {
   );
 
   if (paths) {
-    git_strarray_free(&options.pathspec);
+    git_strarray_dispose(&options.pathspec);
   }
 }
 
@@ -476,8 +479,8 @@ Napi::Value Repository::GetReferenceTarget(const Napi::CallbackInfo& info) {
       refName.c_str()
     ) == GIT_OK
   ) {
-    char oid[GIT_OID_HEXSZ + 1];
-    git_oid_tostr(oid, GIT_OID_HEXSZ + 1, &sha);
+    char oid[GIT_OID_MAX_HEXSIZE + 1];
+    git_oid_tostr(oid, sizeof(oid), &sha);
     return Napi::String::New(env, oid);
   } else {
     return env.Null();
@@ -684,11 +687,14 @@ CompareCommitsWorker::CompareCommitsWorker(
 }
 
 void CompareCommitsWorker::Execute() {
+  // IDs are SHA-1 or SHA-256 hex depending on the repository's object format.
+  git_oid_t oid_type = git_repository_oid_type(repository);
+
   git_oid left_oid;
-  if (git_oid_fromstr(&left_oid, left_id.c_str()) != GIT_OK) return;
+  if (git_oid_from_string(&left_oid, left_id.c_str(), oid_type) != GIT_OK) return;
 
   git_oid right_oid;
-  if (git_oid_fromstr(&right_oid, right_id.c_str()) != GIT_OK) return;
+  if (git_oid_from_string(&right_oid, right_id.c_str(), oid_type) != GIT_OK) return;
 
   git_oid merge_base;
   if (git_merge_base(&merge_base, repository, &left_oid, &right_oid) != GIT_OK) return;
@@ -1031,7 +1037,7 @@ Napi::Value Repository::GetReferences(const Napi::CallbackInfo& info) {
       tags.push_back(strarray.strings[i]);
   }
 
-  git_strarray_free(&strarray);
+  git_strarray_dispose(&strarray);
 
   references.Set("heads", ConvertStringVectorToV8Array(env, heads));
   references.Set("remotes", ConvertStringVectorToV8Array(env, remotes));
@@ -1048,7 +1054,7 @@ int branch_checkout(git_repository* repo, const char* refName) {
   int success = -1;
 
   if (!(success = git_reference_lookup(&ref, repo, refName)) &&
-      !(success = git_reference_peel(&git_obj, ref, GIT_OBJ_TREE)) &&
+      !(success = git_reference_peel(&git_obj, ref, GIT_OBJECT_TREE)) &&
       !(success = git_checkout_tree(repo, git_obj, &opts)))
     success = git_repository_set_head(repo, refName);
 
@@ -1126,7 +1132,7 @@ Napi::Value Repository::Add(const Napi::CallbackInfo& info) {
 
   git_index* index;
   if (git_repository_index(&index, repository) != GIT_OK) {
-    const git_error* e = giterr_last();
+    const git_error* e = git_error_last();
     if (e != NULL) {
       THROW_AND_RETURN(env, e->message);
     } else {
@@ -1136,7 +1142,7 @@ Napi::Value Repository::Add(const Napi::CallbackInfo& info) {
   // Modify the in-memory index.
   if (git_index_add_bypath(index, path.c_str()) != GIT_OK) {
     git_index_free(index);
-    const git_error* e = giterr_last();
+    const git_error* e = git_error_last();
     if (e != NULL) {
       THROW_AND_RETURN(env, e->message);
     } else {
@@ -1146,7 +1152,7 @@ Napi::Value Repository::Add(const Napi::CallbackInfo& info) {
   // Write this change in the index back to disk, so it is persistent
   if (git_index_write(index) != GIT_OK) {
     git_index_free(index);
-    const git_error* e = giterr_last();
+    const git_error* e = git_error_last();
     if (e != NULL) {
       THROW_AND_RETURN(env, e->message);
     } else {
