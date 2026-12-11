@@ -45,12 +45,21 @@
       'target_name': 'libgit2',
       'win_delay_load_hook': 'false',
       'type': 'static_library',
+      # These stand in for the git2_features.h that libgit2's CMake build
+      # generates from src/util/git2_features.h.in. Keep the names in step with
+      # that file: libgit2 2.0 renamed several of them, and a stale name is
+      # silently ignored rather than reported.
       'defines': [
         'GIT_THREADS',
         'LIBGIT2_NO_FEATURES_H',
-        'GIT_SHA1_COLLISIONDETECT',
+        # SHA1 "builtin" is the collision-detecting SHA1DC implementation.
+        'GIT_SHA1_BUILTIN',
+        'SHA1DC_FORCE_ALIGNED_ACCESS',
         'GIT_SHA256_BUILTIN',
         'GIT_HTTPPARSER_BUILTIN',
+        'GIT_COMPRESSION_BUILTIN',
+        # libgit2 1.x always built the HTTP transport; 2.0 needs this to.
+        'GIT_HTTP',
         # Node's util.h may be accidentally included so use this to guard
         # against compilation error.
         'SRC_UTIL_H_',
@@ -59,6 +68,7 @@
         'zlib',
         'llhttp',
         'xdiff',
+        'reftable',
       ],
       'sources': [
         # src/libgit2 sources
@@ -81,6 +91,8 @@
         'deps/libgit2/src/libgit2/branch.c',
         'deps/libgit2/src/libgit2/branch.h',
         'deps/libgit2/src/libgit2/buf.c',
+        'deps/libgit2/src/libgit2/bundle.c',
+        'deps/libgit2/src/libgit2/bundle.h',
         'deps/libgit2/src/libgit2/buf.h',
         'deps/libgit2/src/libgit2/cache.c',
         'deps/libgit2/src/libgit2/cache.h',
@@ -140,13 +152,14 @@
         'deps/libgit2/src/libgit2/grafts.h',
         'deps/libgit2/src/libgit2/graph.c',
         'deps/libgit2/src/libgit2/hashsig.c',
+        'deps/libgit2/src/libgit2/hashmap_oid.h',
         'deps/libgit2/src/libgit2/ident.c',
-        'deps/libgit2/src/libgit2/idxmap.c',
-        'deps/libgit2/src/libgit2/idxmap.h',
         'deps/libgit2/src/libgit2/ignore.c',
         'deps/libgit2/src/libgit2/ignore.h',
         'deps/libgit2/src/libgit2/index.c',
         'deps/libgit2/src/libgit2/index.h',
+        'deps/libgit2/src/libgit2/index_map.c',
+        'deps/libgit2/src/libgit2/index_map.h',
         'deps/libgit2/src/libgit2/indexer.c',
         'deps/libgit2/src/libgit2/indexer.h',
         'deps/libgit2/src/libgit2/iterator.c',
@@ -174,14 +187,10 @@
         'deps/libgit2/src/libgit2/odb_loose.c',
         'deps/libgit2/src/libgit2/odb_mempack.c',
         'deps/libgit2/src/libgit2/odb_pack.c',
-        'deps/libgit2/src/libgit2/offmap.c',
-        'deps/libgit2/src/libgit2/offmap.h',
         'deps/libgit2/src/libgit2/oid.c',
         'deps/libgit2/src/libgit2/oid.h',
         'deps/libgit2/src/libgit2/oidarray.c',
         'deps/libgit2/src/libgit2/oidarray.h',
-        'deps/libgit2/src/libgit2/oidmap.c',
-        'deps/libgit2/src/libgit2/oidmap.h',
         'deps/libgit2/src/libgit2/pack-objects.c',
         'deps/libgit2/src/libgit2/pack-objects.h',
         'deps/libgit2/src/libgit2/pack.c',
@@ -208,6 +217,8 @@
         'deps/libgit2/src/libgit2/refdb.c',
         'deps/libgit2/src/libgit2/refdb.h',
         'deps/libgit2/src/libgit2/refdb_fs.c',
+        'deps/libgit2/src/libgit2/refdb_reftable.c',
+        'deps/libgit2/src/libgit2/refdb_reftable.h',
         'deps/libgit2/src/libgit2/reflog.c',
         'deps/libgit2/src/libgit2/reflog.h',
         'deps/libgit2/src/libgit2/refs.c',
@@ -271,6 +282,7 @@
         'deps/libgit2/src/libgit2/transports/auth_ntlm.h',
         'deps/libgit2/src/libgit2/transports/auth_ntlmclient.c',
         'deps/libgit2/src/libgit2/transports/auth_sspi.c',
+        'deps/libgit2/src/libgit2/transports/bundle.c',
         'deps/libgit2/src/libgit2/transports/credential.c',
         'deps/libgit2/src/libgit2/transports/credential_helpers.c',
         'deps/libgit2/src/libgit2/transports/git.c',
@@ -329,6 +341,7 @@
         # SHA256 builtin implementation
         'deps/libgit2/src/util/hash/builtin.c',
         'deps/libgit2/src/util/hash/builtin.h',
+        'deps/libgit2/src/util/hash/rfc6234/sha.h',
         'deps/libgit2/src/util/hash/rfc6234/sha224-256.c',
         'deps/libgit2/src/util/hash/sha.h',
         'deps/libgit2/src/util/net.c',
@@ -351,8 +364,6 @@
         'deps/libgit2/src/util/str.h',
         'deps/libgit2/src/util/strlist.c',
         'deps/libgit2/src/util/strlist.h',
-        'deps/libgit2/src/util/strmap.c',
-        'deps/libgit2/src/util/strmap.h',
         'deps/libgit2/src/util/thread.c',
         'deps/libgit2/src/util/thread.h',
         'deps/libgit2/src/util/tsort.c',
@@ -370,10 +381,21 @@
         'deps/libgit2/src/util/zstream.h',
       ],
       'conditions': [
+        # Without GIT_ARCH_64, libgit2's pointer-sized atomic counters
+        # (git_atomic_ssize) fall back to 32 bits.
+        ['target_arch=="x64" or target_arch=="arm64"', {
+          'defines': ['GIT_ARCH_64'],
+        }, {
+          'defines': ['GIT_ARCH_32'],
+        }],
+        # GIT_NSEC_* only says where struct stat keeps nanoseconds. Leaving
+        # GIT_NSEC itself undefined matches the libgit2 1.x build, which never
+        # defined GIT_USE_NSEC.
         ['OS=="mac"', {
           'defines': [
+            'GIT_THREADS_PTHREADS',
             'GIT_REGEX_REGCOMP',
-            'GIT_USE_STAT_MTIMESPEC',
+            'GIT_NSEC_MTIMESPEC',
             'GIT_IO_POLL',
           ],
         }],
@@ -382,19 +404,26 @@
             '-w',
           ],
           'defines': [
+            'GIT_THREADS_PTHREADS',
             'GIT_REGEX_REGCOMP',
-            'GIT_USE_STAT_MTIM',
+            'GIT_NSEC_MTIM',
             'GIT_IO_POLL',
           ]
         }],
         ['OS=="win"', {
           'defines': [
-            'GIT_WINHTTP',
+            'GIT_THREADS_WIN32',
+            'GIT_HTTPS',
+            'GIT_HTTPS_WINHTTP',
             'GIT_IO_WSAPOLL',
-            'GIT_REGEX_PCRE'
+            'GIT_REGEX_BUILTIN',
+            'PCRE2_STATIC',
+            'PCRE2_EXPORT=',
+            'PCRE2_EXP_DECL=',
+            'PCRE2_EXP_DEFN=',
           ],
           'dependencies': [
-            'pcre',
+            'pcre2',
           ],
           'link_settings': {
             'libraries': [
@@ -496,8 +525,9 @@
         'deps/libgit2/src/libgit2',
         'deps/libgit2/src/util',
         'deps/libgit2/deps/xdiff',
-        'deps/libgit2/deps/pcre',
+        'deps/libgit2/deps/pcre2',
         'deps/libgit2/deps/llhttp',
+        'deps/libgit2/deps/reftable',
       ],
       'direct_dependent_settings': {
         'include_dirs': [
@@ -555,9 +585,6 @@
           'msvs_disabled_warnings': [
             4005,  # macro redefinition
           ],
-          'include_dirs': [
-            'deps/libgit2/deps/pcre',
-          ],
         }],
       ],
     },
@@ -595,8 +622,13 @@
       ],
       'conditions': [
         ['OS=="win"', {
-          'defines': ['GIT_REGEX_PCRE', 'GIT_WIN32', 'GIT_IO_WSAPOLL'],
-          'include_dirs': ['deps/libgit2/deps/pcre'],
+          'defines': [
+            'GIT_REGEX_BUILTIN', 'GIT_WIN32', 'GIT_IO_WSAPOLL',
+            'PCRE2_STATIC', 'PCRE2_EXPORT=', 'PCRE2_EXP_DECL=',
+            'PCRE2_EXP_DEFN=',
+          ],
+          # regexp.h with GIT_REGEX_BUILTIN includes pcre2.h from here.
+          'include_dirs': ['deps/libgit2/deps/pcre2'],
         }, {
           'defines': ['GIT_REGEX_REGCOMP'],
         }],
@@ -604,8 +636,6 @@
       'include_dirs': [
         'deps/libgit2/include',
         'deps/libgit2/src/util',
-        # regexp.h with GIT_REGEX_BUILTIN includes pcre.h from here.
-        # 'deps/libgit2/deps/pcre',
       ],
       'sources': [
         'deps/libgit2/deps/xdiff/xdiffi.c',
@@ -630,55 +660,148 @@
         ],
       },
     },
+    {
+      # libgit2 2.0 always builds reftable ref storage (refdb_reftable.c).
+      'target_name': 'reftable',
+      'win_delay_load_hook': 'false',
+      'type': 'static_library',
+      'dependencies': [
+        'zlib',
+      ],
+      # reftable reaches libgit2's thread.h through git2_util.h, so these must
+      # match the libgit2 target's threading and arch defines or the two will
+      # disagree about the layout of structs that hold atomics.
+      'defines': [
+        'LIBGIT2_NO_FEATURES_H',
+        'GIT_THREADS',
+        # reftable includes "util.h" by bare name; see the libgit2 target.
+        'SRC_UTIL_H_',
+      ],
+      'conditions': [
+        ['target_arch=="x64" or target_arch=="arm64"', {
+          'defines': ['GIT_ARCH_64'],
+        }, {
+          'defines': ['GIT_ARCH_32'],
+        }],
+        ['OS=="win"', {
+          'defines': ['GIT_THREADS_WIN32', 'GIT_IO_WSAPOLL'],
+          'msvs_disabled_warnings': [
+            4244,  # conversion from 'ssize_t' to 'int32_t', possible loss of
+                   # data
+            4267,  # conversion from 'size_t' to 'int', possible loss of data
+          ],
+        }, {
+          'defines': ['GIT_THREADS_PTHREADS', 'GIT_IO_POLL'],
+          'cflags': [
+            '-Wno-implicit-fallthrough',
+          ],
+          'xcode_settings': {
+            'WARNING_CFLAGS': [
+              '-Wno-implicit-fallthrough',
+            ],
+          },
+        }],
+      ],
+      'include_dirs': [
+        'deps/libgit2/include',
+        'deps/libgit2/src/util',
+        'deps/libgit2/deps/reftable',
+      ],
+      'sources': [
+        'deps/libgit2/deps/reftable/basics.c',
+        'deps/libgit2/deps/reftable/block.c',
+        'deps/libgit2/deps/reftable/blocksource.c',
+        'deps/libgit2/deps/reftable/error.c',
+        'deps/libgit2/deps/reftable/fsck.c',
+        'deps/libgit2/deps/reftable/iter.c',
+        'deps/libgit2/deps/reftable/merged.c',
+        'deps/libgit2/deps/reftable/pq.c',
+        'deps/libgit2/deps/reftable/record.c',
+        'deps/libgit2/deps/reftable/stack.c',
+        'deps/libgit2/deps/reftable/system.c',
+        'deps/libgit2/deps/reftable/table.c',
+        'deps/libgit2/deps/reftable/tree.c',
+        'deps/libgit2/deps/reftable/writer.c',
+      ],
+      'direct_dependent_settings': {
+        'include_dirs': [
+          'deps/libgit2/deps/reftable',
+        ],
+      },
+    },
   ],
   'conditions': [
     ['OS=="win"', {
       'targets': [
           {
-            'target_name': 'pcre',
+            # Bundled PCRE2 for GIT_REGEX_BUILTIN (Windows has no regcomp).
+            # PCRE2's CMake build writes these settings to a config.h from
+            # deps/pcre2/config.h.in; we pass them as defines and leave
+            # HAVE_CONFIG_H undefined. Values mirror deps/pcre2/CMakeLists.txt.
+            'target_name': 'pcre2',
             'win_delay_load_hook': 'false',
             'type': 'static_library',
             'sources': [
-              'deps/libgit2/deps/pcre/pcre_byte_order.c',
-              'deps/libgit2/deps/pcre/pcre_chartables.c',
-              'deps/libgit2/deps/pcre/pcre_compile.c',
-              'deps/libgit2/deps/pcre/pcre_config.c',
-              'deps/libgit2/deps/pcre/pcre_dfa_exec.c',
-              'deps/libgit2/deps/pcre/pcre_exec.c',
-              'deps/libgit2/deps/pcre/pcre_fullinfo.c',
-              'deps/libgit2/deps/pcre/pcre_get.c',
-              'deps/libgit2/deps/pcre/pcre_globals.c',
-              'deps/libgit2/deps/pcre/pcre_jit_compile.c',
-              'deps/libgit2/deps/pcre/pcre_maketables.c',
-              'deps/libgit2/deps/pcre/pcre_newline.c',
-              'deps/libgit2/deps/pcre/pcre_ord2utf8.c',
-              'deps/libgit2/deps/pcre/pcre_refcount.c',
-              'deps/libgit2/deps/pcre/pcre_string_utils.c',
-              'deps/libgit2/deps/pcre/pcre_study.c',
-              'deps/libgit2/deps/pcre/pcre_tables.c',
-              'deps/libgit2/deps/pcre/pcre_ucd.c',
-              'deps/libgit2/deps/pcre/pcre_valid_utf8.c',
-              'deps/libgit2/deps/pcre/pcre_version.c',
-              'deps/libgit2/deps/pcre/pcre_xclass.c',
-              'deps/libgit2/deps/pcre/pcreposix.c',
-             ],
-            'defines': [
-              'SUPPORT_PCRE8=1',
-              'LINK_SIZE=2',
-              'PARENS_NEST_LIMIT=250',
-              'MATCH_LIMIT=10000000',
-              'MATCH_LIMIT_RECURSION="MATCH_LIMIT"',
-              'NEWLINE="LF"',
-              'NO_RECURSE=1',
-              'POSIX_MALLOC_THRESHOLD=10',
-              'BSR_ANYCRLF=0',
-              'MAX_NAME_SIZE=32',
-              'MAX_NAME_COUNT=10000',
+              'deps/libgit2/deps/pcre2/pcre2_auto_possess.c',
+              'deps/libgit2/deps/pcre2/pcre2_chartables.c',
+              'deps/libgit2/deps/pcre2/pcre2_chkdint.c',
+              'deps/libgit2/deps/pcre2/pcre2_compile.c',
+              'deps/libgit2/deps/pcre2/pcre2_compile_cgroup.c',
+              'deps/libgit2/deps/pcre2/pcre2_compile_class.c',
+              'deps/libgit2/deps/pcre2/pcre2_config.c',
+              'deps/libgit2/deps/pcre2/pcre2_context.c',
+              'deps/libgit2/deps/pcre2/pcre2_convert.c',
+              'deps/libgit2/deps/pcre2/pcre2_dfa_match.c',
+              'deps/libgit2/deps/pcre2/pcre2_error.c',
+              'deps/libgit2/deps/pcre2/pcre2_extuni.c',
+              'deps/libgit2/deps/pcre2/pcre2_find_bracket.c',
+              'deps/libgit2/deps/pcre2/pcre2_maketables.c',
+              'deps/libgit2/deps/pcre2/pcre2_match.c',
+              'deps/libgit2/deps/pcre2/pcre2_match_data.c',
+              'deps/libgit2/deps/pcre2/pcre2_match_next.c',
+              'deps/libgit2/deps/pcre2/pcre2_newline.c',
+              'deps/libgit2/deps/pcre2/pcre2_ord2utf.c',
+              'deps/libgit2/deps/pcre2/pcre2_pattern_info.c',
+              'deps/libgit2/deps/pcre2/pcre2_script_run.c',
+              'deps/libgit2/deps/pcre2/pcre2_serialize.c',
+              'deps/libgit2/deps/pcre2/pcre2_string_utils.c',
+              'deps/libgit2/deps/pcre2/pcre2_study.c',
+              'deps/libgit2/deps/pcre2/pcre2_substitute.c',
+              'deps/libgit2/deps/pcre2/pcre2_substring.c',
+              'deps/libgit2/deps/pcre2/pcre2_tables.c',
+              'deps/libgit2/deps/pcre2/pcre2_ucd.c',
+              'deps/libgit2/deps/pcre2/pcre2_valid_utf.c',
+              'deps/libgit2/deps/pcre2/pcre2_xclass.c',
             ],
-            'include_dirs': [],
+            'defines': [
+              'PCRE2_CODE_UNIT_WIDTH=8',
+              'PCRE2_STATIC',
+              'PCRE2_EXPORT=',
+              'PCRE2_EXP_DECL=',
+              'PCRE2_EXP_DEFN=',
+              'SUPPORT_PCRE2_8=1',
+              'SUPPORT_UNICODE=1',
+              'HAVE_ASSERT_H=1',
+              'HAVE_SYS_STAT_H=1',
+              'HAVE_SYS_TYPES_H=1',
+              'HAVE_WINDOWS_H=1',
+              'LINK_SIZE=2',
+              'HEAP_LIMIT=20000000',
+              'MATCH_LIMIT=10000000',
+              'MATCH_LIMIT_DEPTH=MATCH_LIMIT',
+              'MAX_VARLOOKBEHIND=255',
+              'NEWLINE_DEFAULT=2',
+              'PARENS_NEST_LIMIT=250',
+              'MAX_NAME_SIZE=128',
+              'MAX_NAME_COUNT=10000',
+              '_CRT_SECURE_NO_WARNINGS',
+            ],
+            'include_dirs': [
+              'deps/libgit2/deps/pcre2',
+            ],
             'direct_dependent_settings': {
               'include_dirs': [
-                'deps/libgit2/deps/pcre',
+                'deps/libgit2/deps/pcre2',
               ],
             },
           },
