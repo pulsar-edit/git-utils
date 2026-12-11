@@ -1207,6 +1207,101 @@ describe('git', () => {
       return Math.floor(Math.random() * max)
     }
   })
+
+  describe('.compareCommits(commitA, commitB)', () => {
+    beforeEach(() => {
+      const repoDirectory = temp.mkdirSync('node-git-repo-')
+      wrench.copyDirSyncRecursive(path.join(__dirname, 'fixtures/ahead-behind.git'), path.join(repoDirectory, '.git'))
+      repo = git.open(repoDirectory)
+    })
+
+    it('returns zero counts when an ID cannot be parsed', async () => {
+      const head = repo.getReferenceTarget('HEAD')
+      expect(repo.compareCommits(head, 'not an id')).toEqual({ahead: 0, behind: 0})
+      expect(repo.compareCommits('not an id', head)).toEqual({ahead: 0, behind: 0})
+    })
+  })
+
+  // spec/fixtures/sha256.git uses Git's SHA-256 object format; see
+  // spec/fixtures/make-sha256-fixture.sh for its history.
+  describe('in a SHA-256 repository', () => {
+    const MASTER = 'b7a2de25042ed342eb7250c85d1d5c465cd02cf45ea71e6f709fcf00e6faef36'
+    const UPSTREAM = '35a9a381007aab4e73332a2d8d5fe4594f611a4f9d29bb8e5ec93c19de99c94e'
+    let repoDirectory
+
+    beforeEach(() => {
+      repoDirectory = temp.mkdirSync('node-git-repo-')
+      wrench.copyDirSyncRecursive(path.join(__dirname, 'fixtures/sha256.git'), path.join(repoDirectory, '.git'))
+
+      // The working tree at HEAD, written here (not copied) so that line
+      // endings don't depend on how this repository was checked out.
+      fs.writeFileSync(path.join(repoDirectory, '.gitignore'), 'ignored.txt\n')
+      fs.writeFileSync(path.join(repoDirectory, 'a.txt'), 'first line\nsecond line\nthird line\n')
+      fs.makeTreeSync(path.join(repoDirectory, 'dir'))
+      fs.writeFileSync(path.join(repoDirectory, 'dir/b.txt'), 'b\n')
+
+      // Then a modified file, an untracked file and an ignored file.
+      fs.writeFileSync(path.join(repoDirectory, 'a.txt'), 'first line\nSECOND LINE\nthird line\n')
+      fs.writeFileSync(path.join(repoDirectory, 'new.txt'), 'new\n')
+      fs.writeFileSync(path.join(repoDirectory, 'ignored.txt'), 'ignored\n')
+
+      repo = git.open(repoDirectory)
+    })
+
+    it('opens the repository', () => {
+      expect(repo).not.toBeNull()
+    })
+
+    it('reports the branch', () => {
+      expect(repo.getHead()).toBe('refs/heads/master')
+      expect(repo.getShortHead()).toBe('master')
+    })
+
+    it('reports the full ID of a detached HEAD', () => {
+      fs.writeFileSync(path.join(repoDirectory, '.git/HEAD'), `${MASTER}\n`)
+      expect(repo.getHead()).toBe(MASTER)
+      expect(repo.getShortHead()).toBe(MASTER.substring(0, 7))
+    })
+
+    it('resolves references to full IDs', () => {
+      expect(repo.getReferenceTarget('refs/heads/master')).toBe(MASTER)
+      expect(repo.getReferenceTarget('refs/remotes/origin/master')).toBe(UPSTREAM)
+    })
+
+    it('counts commits ahead of and behind the upstream branch', async () => {
+      expect(repo.getAheadBehindCount()).toEqual({ahead: 2, behind: 1})
+      expect(await repo.getAheadBehindCountAsync()).toEqual({ahead: 2, behind: 1})
+      expect(repo.compareCommits(MASTER, UPSTREAM)).toEqual({ahead: 2, behind: 1})
+    })
+
+    it('reports path status', async () => {
+      expect(repo.isStatusModified(repo.getStatus('a.txt'))).toBe(true)
+      expect(repo.isStatusNew(repo.getStatus('new.txt'))).toBe(true)
+      expect(repo.isStatusIgnored(repo.getStatus('ignored.txt'))).toBe(true)
+      expect(repo.getStatus('dir/b.txt')).toBe(0)
+
+      const statuses = await repo.getStatusAsync()
+      expect(_.keys(statuses).sort()).toEqual(['a.txt', 'new.txt'])
+    })
+
+    it('reports ignored paths', () => {
+      expect(repo.isIgnored('ignored.txt')).toBe(true)
+      expect(repo.isIgnored('a.txt')).toBe(false)
+    })
+
+    it('diffs lines against HEAD', () => {
+      const diffs = repo.getLineDiffs('a.txt', 'first line\nSECOND LINE\nthird line\nfourth line\n')
+      expect(diffs).toEqual([
+        {oldStart: 2, oldLines: 1, newStart: 2, newLines: 1},
+        {oldStart: 3, oldLines: 0, newStart: 4, newLines: 1}
+      ])
+      expect(repo.getDiffStats('a.txt')).toEqual({added: 1, deleted: 1})
+    })
+
+    it('reads blobs from HEAD', () => {
+      expect(repo.getHeadBlob('a.txt')).toBe('first line\nsecond line\nthird line\n')
+    })
+  })
 })
 
 function execCommands (commands) {
