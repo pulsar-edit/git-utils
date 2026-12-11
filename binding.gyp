@@ -19,6 +19,10 @@
       ],
       'conditions': [
         ['OS=="win"', {
+          # libgit2 2.0 declares its API __declspec(dllimport) on Windows
+          # unless GIT_STATIC is defined; we link it statically. Every target
+          # that includes libgit2 headers needs this.
+          'defines': ['GIT_STATIC'],
           'msvs_disabled_warnings': [
             4244,  # conversion from 'ssize_t' to 'int32_t', possible loss of
                    # data
@@ -415,6 +419,7 @@
         }],
         ['OS=="win"', {
           'defines': [
+            'GIT_STATIC',
             'GIT_THREADS_WIN32',
             'GIT_HTTPS',
             'GIT_HTTPS_WINHTTP',
@@ -626,7 +631,7 @@
       'conditions': [
         ['OS=="win"', {
           'defines': [
-            'GIT_REGEX_BUILTIN', 'GIT_WIN32', 'GIT_IO_WSAPOLL',
+            'GIT_STATIC', 'GIT_REGEX_BUILTIN', 'GIT_WIN32', 'GIT_IO_WSAPOLL',
             'PCRE2_STATIC', 'PCRE2_EXPORT=', 'PCRE2_EXP_DECL=',
             'PCRE2_EXP_DEFN=',
           ],
@@ -687,7 +692,7 @@
           'defines': ['GIT_ARCH_32'],
         }],
         ['OS=="win"', {
-          'defines': ['GIT_THREADS_WIN32', 'GIT_IO_WSAPOLL'],
+          'defines': ['GIT_STATIC', 'GIT_THREADS_WIN32', 'GIT_IO_WSAPOLL'],
           'msvs_disabled_warnings': [
             4244,  # conversion from 'ssize_t' to 'int32_t', possible loss of
                    # data
