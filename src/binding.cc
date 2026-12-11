@@ -290,24 +290,56 @@ int StatusCallback(
   return GIT_OK;
 }
 
+// A path filter is either absent or an array of strings. We check the element
+// types up front because this addon is built with NAPI_DISABLE_CPP_EXCEPTIONS:
+// `As<Napi::String>()` neither validates nor throws, and StatusWorker's
+// constructor copies each element into a heap buffer with no way to report a
+// failure back to JavaScript.
+static bool IsValidPathFilter(Napi::Value path_filter) {
+  if (!path_filter.IsArray()) return true;
+
+  auto paths = path_filter.As<Napi::Array>();
+  for (uint32_t i = 0; i < paths.Length(); i++) {
+    if (!paths.Get(i).IsString()) return false;
+  }
+
+  return true;
+}
+
 StatusWorker::StatusWorker(
   Napi::Env env,
   git_repository* repository,
   Napi::Value path_filter
 ): env(env), repository{repository} {
-  if (path_filter.IsArray()) {
-    auto js_paths = path_filter.As<Napi::Array>();
-    path_count = js_paths.Length();
-    paths = reinterpret_cast<char **>(malloc(path_count * sizeof(char *)));
-    for (unsigned i = 0; i < path_count; i++) {
-      std::string path = js_paths.Get(i).As<Napi::String>();
-      paths[i] = reinterpret_cast<char *>(malloc(path.length() + 1));
-      strcpy(paths[i], path.c_str());
+  paths = NULL;
+  path_count = 0;
+
+  if (!path_filter.IsArray()) return;
+
+  auto js_paths = path_filter.As<Napi::Array>();
+  unsigned count = js_paths.Length();
+  if (count == 0) return;
+
+  char **buffer = reinterpret_cast<char **>(malloc(count * sizeof(char *)));
+  if (buffer == NULL) return;
+
+  for (unsigned i = 0; i < count; i++) {
+    std::string path = js_paths.Get(i).As<Napi::String>();
+    buffer[i] = reinterpret_cast<char *>(malloc(path.length() + 1));
+
+    if (buffer[i] == NULL) {
+      // Unwind what we've allocated so far and carry on with no filter rather
+      // than leaving a partially built array behind.
+      for (unsigned j = 0; j < i; j++) free(buffer[j]);
+      free(buffer);
+      return;
     }
-  } else {
-    paths = NULL;
-    path_count = 0;
+
+    memcpy(buffer[i], path.c_str(), path.length() + 1);
   }
+
+  paths = buffer;
+  path_count = count;
 }
 
 void StatusWorker::Execute() {
@@ -325,7 +357,13 @@ void StatusWorker::Execute() {
   );
 
   if (paths) {
-    git_strarray_free(&options.pathspec);
+    // Freed with `free` to match the `malloc` in our constructor.
+    // `git_strarray_free` would route through libgit2's allocator, which is
+    // the same `free` only for as long as nobody installs a custom one.
+    for (unsigned i = 0; i < path_count; i++) free(paths[i]);
+    free(paths);
+    paths = NULL;
+    path_count = 0;
   }
 }
 
@@ -371,6 +409,8 @@ Napi::Value Repository::GetStatusAsync(const Napi::CallbackInfo& info) {
     path_filter = env.Null();
   }
 
+  CHECK(IsValidPathFilter(path_filter), "Expected an array of strings as path filter", env);
+
   StatusAsyncWorker* worker = new StatusAsyncWorker(callback, GetAsyncRepository(info), path_filter);
   worker->Queue();
 
@@ -387,6 +427,8 @@ Napi::Value Repository::GetStatus(const Napi::CallbackInfo& info) {
   } else {
     path_filter = env.Null();
   }
+
+  CHECK(IsValidPathFilter(path_filter), "Expected an array of strings as path filter", env);
 
   StatusWorker worker(env, GetRepository(info), path_filter);
   worker.Execute();
@@ -1196,6 +1238,9 @@ Repository::Repository(
   );
 
   if (result != GIT_OK) {
+    // The first open succeeded, so free it rather than just dropping the
+    // pointer — the destructor will skip a NULL handle.
+    git_repository_free(repository);
     repository = NULL;
     async_repository = NULL;
     return;
