@@ -583,6 +583,31 @@ describe('git', () => {
         expect(repo.getStatus('a.txt')).toBe(1 << 9)
       })
     })
+
+    describe('when the stat data in the index is stale', () => {
+      let indexPath, indexBefore
+
+      beforeEach(() => {
+        expect(repo.checkoutHead('a.txt')).toBe(true)
+        // Change the timestamp but not the contents. libgit2 2.0 would, by
+        // default, respond to this by writing new stat data to the index.
+        const filePath = path.join(repo.getWorkingDirectory(), 'a.txt')
+        const staleTime = new Date('2020-01-01T00:00:00Z')
+        fs.utimesSync(filePath, staleTime, staleTime)
+        indexPath = path.join(repo.getPath(), 'index')
+        indexBefore = fs.readFileSync(indexPath)
+      })
+
+      it('does not write to the index', () => {
+        expect(repo.getStatus()).toEqual({'b.txt': 1 << 7})
+        expect(fs.readFileSync(indexPath).equals(indexBefore)).toBe(true)
+      })
+
+      it('does not write to the index asynchronously', async () => {
+        expect(await repo.getStatusAsync()).toEqual({'b.txt': 1 << 7})
+        expect(fs.readFileSync(indexPath).equals(indexBefore)).toBe(true)
+      })
+    })
   })
 
   describe('.getStatusForPaths([paths])', () => {

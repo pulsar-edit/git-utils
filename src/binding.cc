@@ -315,12 +315,17 @@ StatusWorker::StatusWorker(
 
 void StatusWorker::Execute() {
   git_status_options options = GIT_STATUS_OPTIONS_INIT;
-  options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+  options.flags = GIT_STATUS_INCLUDE_UNTRACKED | GIT_STATUS_RECURSE_UNTRACKED_DIRS;
+  // By default, libgit2 2.0 follows the user's config for rename detection and
+  // may write refreshed stat data to the index. Reading status should do
+  // neither.
+  options.renames = GIT_STATUS_RENAMES_NONE;
+  options.update_index = GIT_INDEX_UPDATE_NONE;
   if (paths) {
     options.pathspec.count = path_count;
     options.pathspec.strings = paths;
   }
-  code = git_status_foreach_ext(
+  code = git_status_workdir_foreach(
     repository,
     &options,
     StatusCallback,
