@@ -1,4 +1,5 @@
 /build
+/bin
 /spec
 /deps/libgit2/build
 /deps/libgit2/fuzzers
