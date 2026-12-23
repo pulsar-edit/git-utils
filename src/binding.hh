@@ -178,8 +178,10 @@ private:
   git_repository *repository;
   std::string left_id;
   std::string right_id;
-  unsigned ahead_count;
-  unsigned behind_count;
+  // Execute returns early when an ID doesn't parse or there's no merge base;
+  // report 0/0 then rather than whatever was on the stack.
+  unsigned ahead_count = 0;
+  unsigned behind_count = 0;
 };
 
 class CompareCommitsAsyncWorker: public Napi::AsyncWorker {
